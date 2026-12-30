@@ -228,7 +228,14 @@ public class DefectActivity extends AppCompatActivity implements View.OnClickLis
         muteThermalListeners = false;
     }
 
+    private boolean isH31Missing() {
+        return Default.isH31Missing(type, modificator, binding.cbThermalDone.isChecked(), binding.cbDefectsFound.isChecked(),
+                App.getInstance().getDatabase().defectsDao().getDefectsByObject(objId));
+    }
+
     private void persistThermalState() {
+        // "Виявлено дефекти" без Н31 не зберігаємо: відмітки запишуться разом з Н31
+        if (isH31Missing()) return;
         App.getInstance().getDatabase().objectsDao().updateThermalState(objId,
                 binding.cbThermalDone.isChecked(),
                 binding.cbThermalNotDone.isChecked(),
@@ -289,6 +296,9 @@ public class DefectActivity extends AppCompatActivity implements View.OnClickLis
         } else {
             snapshotThermal();
             persistThermalState();
+            if (isH31Missing()) {
+                Toast.makeText(this, getString(R.string.h31_required), Toast.LENGTH_LONG).show();
+            }
         }
     }
 
@@ -488,14 +498,25 @@ public class DefectActivity extends AppCompatActivity implements View.OnClickLis
                 DefectsDao defectsDao = database.defectsDao();
 
 
-                Defects ifExists = defectsDao.getCurtainDefect(objId, opr, defectTxt);
-                if (ifExists != null) {
+                // у ТП, ПС і КЛ опор немає: перевіряємо весь листок
+                List<Defects> list = Default.hasSupports(type)
+                        ? defectsDao.getDefectByObjectOprName(objId, opr)
+                        : defectsDao.getDefectsByObject(objId);
+                boolean exists = false, noDefectsSaved = false;
+                for (Defects d : list) {
+                    if (defectTxt.equals(d.getDefectName())) exists = true;
+                    if (Default.isNoDefects(d.getDefectName())) noDefectsSaved = true;
+                }
+                if (exists) {
                     Toast.makeText(this, getString(R.string.opr_exists), Toast.LENGTH_SHORT).show();
                     break;
                 }
-                List<Defects> list = defectsDao.getDefectByObjectOprName(objId, opr);
-                if (defectTxt.contains("F0 ") && list.size() > 0) {
+                if (Default.isNoDefects(defectTxt) && list.size() > 0) {
                     Toast.makeText(this, getString(R.string.defect_exist_on_opr), Toast.LENGTH_SHORT).show();
+                    break;
+                }
+                if (noDefectsSaved) {
+                    Toast.makeText(this, getString(R.string.no_defects_exists), Toast.LENGTH_LONG).show();
                     break;
                 }
                 if (defectTxt.contains("$") && showDefectGroup && uri.size() == 0) {
@@ -503,6 +524,11 @@ public class DefectActivity extends AppCompatActivity implements View.OnClickLis
                     break;
                 }
                 if (defectTxt.startsWith("Н31")) {
+                    // відмітки могли зняти вже після вибору Н31
+                    if (!isH31Allowed()) {
+                        Toast.makeText(this, getString(R.string.h31_thermal_required), Toast.LENGTH_LONG).show();
+                        break;
+                    }
                     if (uri.size() == 0) {
                         Toast.makeText(this, getString(R.string.h31_photo_required), Toast.LENGTH_LONG).show();
                         break;
@@ -544,7 +570,7 @@ public class DefectActivity extends AppCompatActivity implements View.OnClickLis
                         binding.cbDefectsAbsent.isChecked());
                 defectsDao.insert(new Defects(objId, opr, oprOrSpan, defectTxt, uri, noteTxt, modificator));
 
-                if (defectTxt.contains("F0 ")) {
+                if (Default.isNoDefects(defectTxt)) {
                     Intent intent = new Intent(DefectActivity.this, WatchCreatedLists.class);
                     intent.putExtra("mod", modificator);
                     intent.putExtra("tabel", tabel);

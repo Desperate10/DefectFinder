@@ -488,8 +488,10 @@ public class CreateListActivity extends AppCompatActivity implements AdapterView
                             intent.putExtra("mod", modificator);
                             intent.putExtra("tabel", tabel);
                             intent.putExtra("type" , resource);
-                            intent.putExtra("oprOr", binding.oprOrSpan.getSelectedItemPosition());
-                            intent.putExtra("opr", binding.inputOpr.getText().toString());
+                            // у ТП, ПС і КЛ поле опори приховане, але в ньому міг лишитись номер, введений для лінії
+                            boolean hasSupports = Default.hasSupports(resource);
+                            intent.putExtra("oprOr", hasSupports ? binding.oprOrSpan.getSelectedItemPosition() : 0);
+                            intent.putExtra("opr", hasSupports ? binding.inputOpr.getText().toString() : "");
                             startActivity(intent);
                             finish();
                         }

@@ -56,10 +56,11 @@ public class EditDefect extends AppCompatActivity implements AdapterView.OnItemS
     private int type = 0;
     private int oprOrSpan;
     List<Defects> defects = new ArrayList<>();
+    private Defects currentDefect;
     List<String> oprs = new ArrayList<>();
     ArrayList<String> previousDefects = new ArrayList<>();
     private int objId;
-    private String modificator, tabel, oldDefect, oldNote, filial;
+    private String modificator, tabel, filial;
     private boolean showDefectGroup = false;
     ObjectsDatabase db;
     DefectsDao defectsDao;
@@ -191,7 +192,14 @@ public class EditDefect extends AppCompatActivity implements AdapterView.OnItemS
         muteThermalListeners = false;
     }
 
+    private boolean isH31Missing() {
+        return Default.isH31Missing(type, modificator, binding.cbThermalDone.isChecked(), binding.cbDefectsFound.isChecked(),
+                defectsDao.getDefectsByObject(objId));
+    }
+
     private void persistThermalState() {
+        // "Виявлено дефекти" без Н31 не зберігаємо: відмітки запишуться разом з Н31
+        if (isH31Missing()) return;
         objectsDao.updateThermalState(objId,
                 binding.cbThermalDone.isChecked(),
                 binding.cbThermalNotDone.isChecked(),
@@ -249,6 +257,9 @@ public class EditDefect extends AppCompatActivity implements AdapterView.OnItemS
         } else {
             snapshotThermal();
             persistThermalState();
+            if (isH31Missing()) {
+                Toast.makeText(this, getString(R.string.h31_required), Toast.LENGTH_LONG).show();
+            }
         }
     }
 
@@ -314,10 +325,23 @@ public class EditDefect extends AppCompatActivity implements AdapterView.OnItemS
         });
     }
 
-    private boolean otherH31Exists(String excludeDefectName) {
+    private boolean otherH31Exists() {
         for (Defects d : defectsDao.getDefectsByObject(objId)) {
             String name = d.getDefectName();
-            if (name != null && name.startsWith("Н31") && !name.equals(excludeDefectName)) {
+            if (name != null && name.startsWith("Н31") && d.getId() != currentDefect.getId()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // Чи є такий дефект в іншому записі: у ТП, ПС і КЛ - в усьому листку, у ліній - на цій опорі
+    private boolean otherSameDefectExists(String defectName) {
+        List<Defects> list = Default.hasSupports(type)
+                ? defectsDao.getDefectByObjectOprName(objId, currentOpr)
+                : defectsDao.getDefectsByObject(objId);
+        for (Defects d : list) {
+            if (defectName.equals(d.getDefectName()) && d.getId() != currentDefect.getId()) {
                 return true;
             }
         }
@@ -344,6 +368,9 @@ public class EditDefect extends AppCompatActivity implements AdapterView.OnItemS
             @Override
             public long doInBackground() {
                 oprs = defectsDao.getOprList(objId);
+                if (!oprs.contains(currentOpr)) {
+                    currentOpr = oprs.isEmpty() ? null : oprs.get(0);
+                }
                 defects = defectsDao.getDefectByObjectOprName(objId, currentOpr);
                 return 0;
             }
@@ -444,12 +471,9 @@ public class EditDefect extends AppCompatActivity implements AdapterView.OnItemS
                 pos = position;
                 items.clear();
                 uri.clear();
-                String defectT = defects.get(position).getDefectName();
-                //Log.d("defectT", defectT);
-                oldDefect = defectT;
-                Defects defect = defectsDao.getCurtainDefect(objId, binding.oprSpinner.getSelectedItem().toString(), defectT);
-                oldNote = defect.getNote();
-                binding.adds.setText(oldNote);
+                Defects defect = defects.get(position);
+                currentDefect = defect;
+                binding.adds.setText(defect.getNote());
                 List<String> photos = defect.getPhotos();
                 binding.searchableSpinner.setText(defect.getDefectName());
                 if (modificator.equals(Default.CONFIRM_MODIFICATOR))
@@ -479,21 +503,25 @@ public class EditDefect extends AppCompatActivity implements AdapterView.OnItemS
         boolean thermalNotDone = binding.cbThermalNotDone.isChecked();
         boolean defectsFound = binding.cbDefectsFound.isChecked();
         boolean defectsAbsent = binding.cbDefectsAbsent.isChecked();
+        // Оновлюємо той самий запис: повторне збереження не створює дубль
+        Defects defect = currentDefect;
+        defect.setDefectName(defectTxt);
+        defect.setPhotos(new ArrayList<>(uri));
+        defect.setNote(binding.adds.getText().toString().replaceAll("\n", ", ").replaceAll(";", ", "));
+        defect.setModificator(Default.EDIT_MODIFICATOR);
         new BackgroundTask(EditDefect.this) {
             @Override
             public long doInBackground() {
                 Date date = Calendar.getInstance().getTime();
                 DateFormat dateFormat = new SimpleDateFormat("dd-MM-yyyy HH:mm:ss");
                 String strDate = dateFormat.format(date);
-                String note = binding.adds.getText().toString().replaceAll("\n", ", ").replaceAll(";", ", ");
 
                 objectsDao.updateDate(objId, strDate);
                 objectsDao.updateThermalState(objId, thermalDone, thermalNotDone, defectsFound, defectsAbsent);
                 if (modificator.equals(Default.ADD_MODIFICATOR) || modificator.equals(Default.EDIT_MODIFICATOR)) {
                     objectsDao.updateModificator(objId, Default.EDIT_MODIFICATOR);
                 }
-                defectsDao.deleteCurtainDefect(objId, binding.oprSpinner.getSelectedItem().toString(), oldDefect);
-                defectsDao.insert(new Defects(objId, binding.oprSpinner.getSelectedItem().toString(), oprOrSpan, defectTxt, uri, note, Default.EDIT_MODIFICATOR));
+                defectsDao.update(defect);
                 return 0;
             }
 
@@ -505,25 +533,29 @@ public class EditDefect extends AppCompatActivity implements AdapterView.OnItemS
     }
 
     private void deleteDefect() {
+        int defectId = currentDefect.getId();
+        ArrayList<String> photos = new ArrayList<>(uri);
         new BackgroundTask(EditDefect.this) {
 
             @Override
             public long doInBackground() {
-                for (int i = 0; i < uri.size(); i++) {
-                    String photo = uri.get(i);
+                for (int i = 0; i < photos.size(); i++) {
+                    String photo = photos.get(i);
                     Uri uri = Uri.parse(photo);
                     try {
                         getContentResolver().delete(uri, null, null);
                     } catch (SecurityException e) {
                     }
                 }
-                defectsDao.deleteCurtainDefect(objId, binding.oprSpinner.getSelectedItem().toString(), oldDefect);
+                defectsDao.deleteById(defectId);
                 return 0;
             }
 
             @Override
             public void onPostExecute(long id) {
                 Toast.makeText(EditDefect.this, getString(R.string.defect_deleted), Toast.LENGTH_SHORT).show();
+                // перечитуємо тільки після видалення, інакше на екрані лишається видалений дефект
+                readData();
             }
         }.execute();
 
@@ -671,26 +703,34 @@ public class EditDefect extends AppCompatActivity implements AdapterView.OnItemS
 
                 break;
             case R.id.delete_defect:
-                if (defects.size() > 1) {
+                if (currentDefect == null) break;
+                int defectsCount = Default.hasSupports(type) ? defects.size() : defectsDao.getDefectsByObject(objId).size();
+                if (defectsCount > 1) {
                     if (type == R.raw.tp
                             && binding.cbThermalDone.isChecked()
                             && binding.cbDefectsFound.isChecked()
-                            && oldDefect != null && oldDefect.startsWith("Н31")
-                            && !otherH31Exists(oldDefect)) {
+                            && Default.isH31(currentDefect.getDefectName())
+                            && !otherH31Exists()) {
                         Toast.makeText(this, getString(R.string.h31_required_delete), Toast.LENGTH_LONG).show();
                         break;
                     }
                     deleteDefect();
-                    readData();
                 } else {
                     Toast.makeText(this, getString(R.string.cant_delete_last_defect), Toast.LENGTH_SHORT).show();
                 }
                 break;
             case R.id.save_defect:
+                if (currentDefect == null) break;
                 boolean valid = true;
                 String newDefectTxt = binding.searchableSpinner.getText().toString();
                 if(newDefectTxt.contains("$") && showDefectGroup && uri.isEmpty()) {
                     Toast.makeText(this, "Цей дефект не можна залишати без фото", Toast.LENGTH_SHORT).show();
+                    valid = false;
+                }
+                // відмітки могли зняти вже після вибору Н31
+                if (valid && type == R.raw.tp && !Default.CONFIRM_MODIFICATOR.equals(modificator)
+                        && newDefectTxt.startsWith("Н31") && !isH31Allowed()) {
+                    Toast.makeText(this, getString(R.string.h31_thermal_required), Toast.LENGTH_LONG).show();
                     valid = false;
                 }
                 if (valid && newDefectTxt.startsWith("Н31")) {
@@ -702,19 +742,16 @@ public class EditDefect extends AppCompatActivity implements AdapterView.OnItemS
                         valid = false;
                     }
                 }
-                for (int i = 0; i < defects.size(); i++) {
-                    if (defects.get(i).getDefectName().equals(newDefectTxt) && defects.get(i).getPhotos().size() == items.size() - 1 && (oldNote != null && oldNote.equals(binding.adds.getText().toString()))) {
-                        Toast.makeText(this, getString(R.string.defect_exist_on_opr), Toast.LENGTH_SHORT).show();
-                        valid = false;
-                        break;
-                    }
+                if (valid && !newDefectTxt.equals(currentDefect.getDefectName()) && otherSameDefectExists(newDefectTxt)) {
+                    Toast.makeText(this, getString(R.string.opr_exists), Toast.LENGTH_SHORT).show();
+                    valid = false;
                 }
                 if (valid
                         && type == R.raw.tp
                         && binding.cbThermalDone.isChecked()
                         && binding.cbDefectsFound.isChecked()
                         && !newDefectTxt.startsWith("Н31")
-                        && !otherH31Exists(oldDefect)) {
+                        && !otherH31Exists()) {
                     Toast.makeText(this, getString(R.string.h31_required), Toast.LENGTH_LONG).show();
                     valid = false;
                 }

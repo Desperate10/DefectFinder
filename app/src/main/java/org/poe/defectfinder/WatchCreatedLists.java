@@ -366,17 +366,26 @@ public class WatchCreatedLists extends AppCompatActivity implements UploadReques
         return Math.max(0, sheet.getSentAt() + Default.EDIT_WINDOW_MS - System.currentTimeMillis());
     }
 
+    private boolean hasOnlyNoDefects(Sheet sheet) {
+        for (Opora opora : sheet.getOpr()) {
+            for (Defect defect : opora.getDefect()) {
+                if (!Default.isNoDefects(defect.getDefect())) return false;
+            }
+        }
+        return true;
+    }
+
     private void createMenuDialog(int position) {
         final CharSequence[] options;// = { "Создать csv-файл", "Добавить опору", "Редактировать лист", "Удалить лист", "Отмена" };
         Sheet sheet = sheetsList.get(position);
         long timeLeft = editTimeLeft(sheet);
         final boolean sentEditable = sheet.getStatus().equals(getString(R.string.fixed)) && timeLeft > 0
-                && !sheet.getOpr().get(0).getDefect().get(0).getDefect().contains("F0 ");
+                && !hasOnlyNoDefects(sheet);
         if (sentEditable) {
             options = new CharSequence[]{getString(R.string.add_opr), getString(R.string.edit_list), getString(R.string.delete_list), getString(R.string.cancel)};
         } else if (sheet.getStatus().equals(getString(R.string.fixed))) {
             options = new CharSequence[]{getString(R.string.delete_list), getString(R.string.cancel)};
-        } else if(sheetsList.get(position).getOpr().get(0).getDefect().get(0).getDefect().contains("F0 ")){
+        } else if(hasOnlyNoDefects(sheet)){
             options = new CharSequence[]{getString(R.string.create_csv), getString(R.string.delete_list), getString(R.string.cancel)};
         } else if(sheetsList.get(position).getModificator().equals(Default.CONFIRM_MODIFICATOR)){
             options = new CharSequence[]{getString(R.string.create_csv), getString(R.string.add_photo), getString(R.string.delete_list), getString(R.string.cancel)};
@@ -391,7 +400,7 @@ public class WatchCreatedLists extends AppCompatActivity implements UploadReques
             builder.setTitle(R.string.choose_option);
         }
         builder.setItems(options, (dialog, item) -> {
-            if (sentEditable && (options[item].equals(getString(R.string.add_opr)) || options[item].equals(getString(R.string.edit_list)))) {
+            if (sentEditable && ((options[item].equals(getString(R.string.add_opr)) && Default.hasSupports(sheet.getType())) || options[item].equals(getString(R.string.edit_list)))) {
                 // Back to "not uploaded" so the list can be resent; sentAt > 0 marks the resend with E in the CSV.
                 objectsDao.reopen(sheet.getId());
                 sheet.setStatus(getString(R.string.not_uploaded));
@@ -422,6 +431,11 @@ public class WatchCreatedLists extends AppCompatActivity implements UploadReques
                     }
                 }*/
                 int type = sheetsList.get(position).getType();
+                if (Default.isH31Missing(type, sheet.getModificator(), sheet.isThermalDoneOk(), sheet.isDefectsFound(),
+                        defectsDao.getDefectsByObject(sheet.getId()))) {
+                    Toast.makeText(this, getString(R.string.h31_required_upload), Toast.LENGTH_LONG).show();
+                    return;
+                }
                 switch (type) {
                     case R.raw.line0_4:
                     case R.raw.line6_10:
@@ -441,7 +455,7 @@ public class WatchCreatedLists extends AppCompatActivity implements UploadReques
                  //   Toast.makeText(this, "Подключитесь к VPN", Toast.LENGTH_SHORT).show();
                 //}
             } else if (options[item].equals(getString(R.string.add_opr))) {
-                if (sheetsList.get(position).getType() != R.raw.tp && sheetsList.get(position).getType() != R.raw.kl) {
+                if (Default.hasSupports(sheetsList.get(position).getType())) {
                     Intent intent = new Intent(WatchCreatedLists.this, AddOprToLine.class);
                     intent.putExtra("linename", sheetsList.get(position).getLinename());
                     intent.putExtra("tabel", sheetsList.get(position).getTabel());
