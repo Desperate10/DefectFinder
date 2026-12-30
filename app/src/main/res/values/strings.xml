@@ -72,7 +72,7 @@
     <string name="add_fixed_defect_to_current_opr">Додати виправлений дефект до цієї опори/прольоту</string>
     <string name="add_fixed_defect_new_opr">Додати виправлений дефект до нової опори/прольоту</string>
     <string name="save_fixed_list">Зберегти виправлений листок обгляду</string>
-    <string name="cant_add_opr_tp">Неможливо додати опору до ТП</string>
+    <string name="cant_add_opr_tp">Неможливо додати опору до ТП, ПС або КЛ</string>
     <string name="new_version">Нова версія!</string>
     <string name="update_error">Оновлення провалено</string>
     <string name="enter_valid_table_error">Введіть коректний табельний номер</string>
@@ -84,7 +84,7 @@
     <string name="edit_list">Редагувати листок</string>
     <string name="choose_option">Оберіть дію:</string>
     <string name="edit_time_left">Редагування доступне ще %1$d год %2$d хв</string>
-    <string name="cant_add_opr">Неможливо додати опору до ТП або КЛ</string>
+    <string name="cant_add_opr">Неможливо додати опору до ТП, ПС або КЛ</string>
     <string name="list_succ_deleted">Листок успішно видалено!</string>
     <string name="r_sure_question">Ви впевнені?</string>
     <string name="auth_error">Помилка аутентифікації</string>
@@ -100,6 +100,9 @@
     <string name="defects_found">Виявлено дефекти</string>
     <string name="defects_absent">Дефекти відсутні</string>
     <string name="h31_required">Спочатку додайте дефект Н31 (Перегрівання контактів)</string>
+    <string name="no_defects_exists">У листі вже вказано «Відсутні дефекти на об\'єкті». Щоб додати дефект, видаліть цей листок</string>
+    <string name="h31_required_upload">Тепловізором виявлено дефекти, але Н31 не додано. Додайте Н31 через редагування листка</string>
+    <string name="h31_thermal_required">Н31 можна зберегти тільки якщо проведено тепловізійне обстеження і виявлено дефекти</string>
     <string name="h31_required_delete">Не можна видалити Н31, поки виявлено дефекти тепловізором</string>
     <string name="h31_remove_title">Видалити Н31?</string>
     <string name="h31_remove_message">Дефект Н31 (Перегрівання контактів) буде видалено з листа. Продовжити?</string>

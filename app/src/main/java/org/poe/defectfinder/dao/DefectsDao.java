@@ -9,12 +9,19 @@ import androidx.room.Dao;
 import androidx.room.Insert;
 import androidx.room.OnConflictStrategy;
 import androidx.room.Query;
+import androidx.room.Update;
 
 @Dao
 public interface DefectsDao {
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     void insert(Defects defect);
+
+    @Update
+    void update(Defects defect);
+
+    @Query("DELETE FROM defects WHERE id = :id")
+    void deleteById(int id);
 
     @Query("SELECT * FROM defects WHERE parentObjectId = :id")
     List<Defects> getDefectsByObject(int id);

@@ -78,7 +78,7 @@ public class LastActivity extends AppCompatActivity implements View.OnClickListe
                 finish();
                 break;
             case R.id.add_opr:
-                if (type != R.raw.tp && type != R.raw.kl) {
+                if (Default.hasSupports(type)) {
                     Intent intent1 = new Intent(LastActivity.this, AddOprToLine.class);
                     intent1.putExtra("objId", objId);
                     intent1.putExtra("mod", modificator);
